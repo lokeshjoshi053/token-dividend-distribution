@@ -1,42 +1,129 @@
-# Tech interview smart contracts coding problem
+# Solidity Interview Task
 
-This is a Solidity coding problem for tech interviews. It is designed to take **no more than a few hours**.
+This project implements the `Token.sol` smart contract for the interview exercise and verifies the behavior with the provided Hardhat test suite.
 
-## Getting setup
+## What Was Solved
 
-Ensure you have installed:
+The required logic in `contracts/Token.sol` was completed so the contract now supports:
 
-- [Node.js](https://nodejs.org/) **v20+**
-- [Hardhat](https://hardhat.org/) (already included as a dev dependency)
+- minting ERC-20 style tokens by depositing ETH
+- burning the caller's full token balance in exchange for ETH
+- direct transfers and allowance-based transfers
+- recording ETH dividends for current token holders
+- preserving previously earned dividends even after a holder transfers or burns tokens
+- efficient tracking of active token holders with non-zero balances
 
-## Instructions
+## How It Works
 
-### 1. Setup
+### 1. Minting
 
-Clone the repo locally and install the NPM dependencies using npm:
+Users call `mint()` and send ETH with the transaction.
 
-### 2. Task
+- The deposited ETH amount is added to the caller's token balance.
+- `totalSupply` increases by the same amount.
+- The holder is added to the active holder list if their balance becomes non-zero.
 
-**You only need to write code in the `Token.sol` file. Please ensure all the unit tests pass to successfully complete this part.**
+This behaves similarly to a wrapped ETH token.
 
-The contracts consist of a mintable ERC-20 `Token` (which is similar to a _Wrapped ETH_ token). Callers mint tokens by depositing ETH. They can then burn their token balance to get the equivalent amount of deposited ETH back.
+### 2. Burning
 
-In addition, token holders can receive dividend payments in ETH in proportion to their token balance relative to the total supply. Dividends are assigned by looping through the list of holders.
+Users call `burn(address payable dest)`.
 
-Dividend payments are assigned to token holders' addresses. This means that even if a token holder were to send their tokens to somebody else later on or burn their tokens, they would still be entitled to the dividends they accrued whilst they were holding the tokens. 
+- The contract burns the caller's entire token balance.
+- `totalSupply` is reduced by that amount.
+- The same amount of ETH is sent to `dest`.
+- If the holder's balance becomes zero, they are removed from the active holder list.
 
-You will thus need to **efficiently** keep track of individual token holder addresses in order to assign dividend payouts to holders with minimal gas cost.
+### 3. Transfers
 
-For a clearer understanding of how the code is supposed to work please refer to the tests in the `test` folder.
+The token supports standard ERC-20 style movement:
 
-Your Solution must pass the test: `npm run test` - run the tests (Hardhat)
+- `transfer(address to, uint256 value)`
+- `approve(address spender, uint256 value)`
+- `transferFrom(address from, address to, uint256 value)`
 
-![Test Result](./test-result.png)
+Whenever balances change, the contract updates the active holder list so only non-zero holders remain tracked.
 
-### 3: Submission
+### 4. Dividend Recording
 
-Record a short [Loom video](https://www.loom.com) showing how it works, including the expected and actual behavior if you're testing.
+Anyone can call `recordDividend()` and send ETH to the contract.
 
-### 4. Deadline
+- The contract loops over the current active token holders.
+- Each holder receives a proportional dividend allocation based on:
 
-Please complete and submit the result within 1 ~ 2 hours unless otherwise discussed.
+`holderBalance / totalSupply`
+
+- The payout is stored in `withdrawableDividends[holder]`.
+
+Dividend amounts are assigned at the time the dividend is recorded.
+
+### 5. Dividend Withdrawal
+
+Holders can later call `withdrawDividend(address payable dest)`.
+
+- Their accumulated dividend amount is read
+- Their withdrawable balance is reset to zero
+- The ETH is transferred to `dest`
+
+If a holder earned dividends earlier, those dividends remain withdrawable even if they no longer hold tokens later.
+
+## Holder Tracking Design
+
+To keep holder management efficient, the contract uses:
+
+- `address[] private tokenHolders`
+- `mapping(address => uint256) private holderIndexPlusOne`
+
+This makes it possible to:
+
+- add a holder only when their balance becomes non-zero
+- remove a holder in constant time by swapping with the last array element
+- avoid expensive full-array shifts
+
+Only active holders are included in:
+
+- `getNumTokenHolders()`
+- `getTokenHolder(uint256 index)`
+
+The holder lookup is implemented with a 1-based index because that is what the tests expect.
+
+## Files
+
+- Main implementation: [`contracts/Token.sol`](/Users/lokeshjoshi/Documents/Code%20Bases/Test/SolidityTest/contracts/Token.sol)
+- Test suite: [`test/token.test.js`](/Users/lokeshjoshi/Documents/Code%20Bases/Test/SolidityTest/test/token.test.js)
+- Submission notes: [`SUBMISSION.md`](/Users/lokeshjoshi/Documents/Code%20Bases/Test/SolidityTest/SUBMISSION.md)
+
+## How To Run
+
+From the project directory:
+
+```bash
+npm install
+npm run test
+```
+
+## Verification
+
+The project was verified by running:
+
+```bash
+npm run test
+```
+
+Result:
+
+```text
+11 passing
+```
+
+## Notes
+
+- Required Node version in the project: `v20+`
+- Hardhat is included as a dev dependency
+- In this workspace, the tests passed even though Hardhat warned about using Node `v25.8.1`
+
+## Loom Submission
+
+If you are submitting this task, add your Loom recording link below:
+
+`<insert Loom link here>`
